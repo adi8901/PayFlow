@@ -1,0 +1,29 @@
+package com.payflow.payment.controller;
+
+import com.payflow.payment.dto.PaymentRequest;
+import com.payflow.payment.dto.PaymentResponse;
+import com.payflow.payment.service.PaymentService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/payments")
+@RequiredArgsConstructor
+public class PaymentController {
+
+    private final PaymentService paymentService;
+
+    @PostMapping
+    public ResponseEntity<PaymentResponse> createPayment(@RequestBody PaymentRequest request) {
+        return new ResponseEntity<>(paymentService.createPayment(request), HttpStatus.CREATED);
+    }
+
+    @GetMapping("/{paymentId}")
+    public ResponseEntity<PaymentResponse> getPayment(@PathVariable UUID paymentId) {
+        return ResponseEntity.ok(paymentService.getPayment(paymentId));
+    }
+}
