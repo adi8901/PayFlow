@@ -1,0 +1,64 @@
+package com.payflow.payment.service;
+
+import com.payflow.payment.dto.CreatePaymentRequest;
+import com.payflow.payment.dto.PaymentResponse;
+import com.payflow.payment.entity.Payment;
+import com.payflow.payment.entity.PaymentStatus;
+import com.payflow.payment.exception.PaymentNotFoundException;
+import com.payflow.payment.repository.PaymentRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class PaymentServiceImpl implements PaymentService {
+
+    private final PaymentRepository paymentRepository;
+
+    @Override
+    @Transactional
+    public PaymentResponse createPayment(CreatePaymentRequest request) {
+        log.info("Creating payment for customer: {}", request.getCustomerId());
+        
+        String paymentReference = "PAY-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        
+        Payment payment = Payment.builder()
+                .paymentReference(paymentReference)
+                .customerId(request.getCustomerId())
+                .merchantId(request.getMerchantId())
+                .amount(request.getAmount())
+                .currency(request.getCurrency())
+                .paymentMethod(request.getPaymentMethod())
+                .status(PaymentStatus.INITIATED)
+                .build();
+
+        Payment savedPayment = paymentRepository.save(payment);
+        return mapToResponse(savedPayment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PaymentResponse getPayment(UUID paymentId) {
+        log.info("Fetching payment with id: {}", paymentId);
+        
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException("Payment not found with id: " + paymentId));
+        
+        return mapToResponse(payment);
+    }
+
+    private PaymentResponse mapToResponse(Payment payment) {
+        return PaymentResponse.builder()
+                .paymentId(payment.getId())
+                .paymentReference(payment.getPaymentReference())
+                .amount(payment.getAmount())
+                .currency(payment.getCurrency())
+                .status(payment.getStatus())
+                .build();
+    }
+}

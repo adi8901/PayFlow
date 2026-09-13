@@ -1,9 +1,8 @@
 package com.payflow.payment.entity;
 
 public enum PaymentStatus {
-    PENDING,
+    INITIATED,
     PROCESSING,
-    COMPLETED,
-    FAILED,
-    REFUNDED
+    SUCCESS,
+    FAILED
 }

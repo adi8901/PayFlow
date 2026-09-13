@@ -24,9 +24,12 @@ public class Payment {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    private String customerId;
+    @Column(unique = true, nullable = false)
+    private String paymentReference;
 
-    private String merchantId;
+    private Long customerId;
+
+    private Long merchantId;
 
     private BigDecimal amount;
 

@@ -16,12 +16,8 @@ import java.util.UUID;
 @AllArgsConstructor
 public class PaymentResponse {
     private UUID paymentId;
-    private String customerId;
-    private String merchantId;
+    private String paymentReference;
     private BigDecimal amount;
     private String currency;
-    private String paymentMethod;
     private PaymentStatus status;
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
 }
