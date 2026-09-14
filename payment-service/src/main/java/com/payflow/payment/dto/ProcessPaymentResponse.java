@@ -1,0 +1,19 @@
+package com.payflow.payment.dto;
+
+import com.payflow.payment.entity.PaymentStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.UUID;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ProcessPaymentResponse {
+    private UUID paymentId;
+    private PaymentStatus status;
+    private String message;
+}

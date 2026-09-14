@@ -2,9 +2,12 @@ package com.payflow.payment.service;
 
 import com.payflow.payment.dto.CreatePaymentRequest;
 import com.payflow.payment.dto.PaymentResponse;
+import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.entity.Payment;
 import com.payflow.payment.entity.PaymentStatus;
+import com.payflow.payment.exception.InvalidPaymentStateException;
 import com.payflow.payment.exception.PaymentNotFoundException;
+import com.payflow.payment.exception.PaymentProcessingException;
 import com.payflow.payment.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +22,7 @@ import java.util.UUID;
 public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final PaymentProcessor paymentProcessor;
 
     @Override
     @Transactional
@@ -50,6 +54,41 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElseThrow(() -> new PaymentNotFoundException("Payment not found with id: " + paymentId));
         
         return mapToResponse(payment);
+    }
+
+    @Override
+    @Transactional
+    public ProcessPaymentResponse processPayment(UUID paymentId) {
+        log.info("Processing payment with id: {}", paymentId);
+
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new PaymentNotFoundException("Payment not found with id: " + paymentId));
+
+        if (payment.getStatus() != PaymentStatus.INITIATED) {
+            log.error("Payment {} is in invalid state for processing: {}", paymentId, payment.getStatus());
+            throw new InvalidPaymentStateException(
+                    String.format("Payment cannot be processed because it is in %s state", payment.getStatus())
+            );
+        }
+
+        payment.setStatus(PaymentStatus.PROCESSING);
+        
+        boolean isSuccess = paymentProcessor.process(payment);
+        
+        if (isSuccess) {
+            payment.setStatus(PaymentStatus.SUCCESS);
+        } else {
+            payment.setStatus(PaymentStatus.FAILED);
+        }
+
+        paymentRepository.save(payment);
+
+        String message = isSuccess ? "Payment processed successfully" : "Payment processing failed";
+        return ProcessPaymentResponse.builder()
+                .paymentId(payment.getId())
+                .status(payment.getStatus())
+                .message(message)
+                .build();
     }
 
     private PaymentResponse mapToResponse(Payment payment) {

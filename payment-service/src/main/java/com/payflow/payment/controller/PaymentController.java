@@ -2,6 +2,7 @@ package com.payflow.payment.controller;
 
 import com.payflow.payment.dto.CreatePaymentRequest;
 import com.payflow.payment.dto.PaymentResponse;
+import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,5 +27,10 @@ public class PaymentController {
     @GetMapping("/{paymentId}")
     public ResponseEntity<PaymentResponse> getPayment(@PathVariable UUID paymentId) {
         return ResponseEntity.ok(paymentService.getPayment(paymentId));
+    }
+
+    @PostMapping("/{paymentId}/process")
+    public ResponseEntity<ProcessPaymentResponse> processPayment(@PathVariable UUID paymentId) {
+        return ResponseEntity.ok(paymentService.processPayment(paymentId));
     }
 }

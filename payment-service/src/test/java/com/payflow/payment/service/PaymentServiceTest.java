@@ -2,8 +2,11 @@ package com.payflow.payment.service;
 
 import com.payflow.payment.dto.CreatePaymentRequest;
 import com.payflow.payment.dto.PaymentResponse;
+import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.entity.Payment;
 import com.payflow.payment.entity.PaymentStatus;
+import com.payflow.payment.exception.InvalidPaymentStateException;
+import com.payflow.payment.exception.PaymentNotFoundException;
 import com.payflow.payment.exception.PaymentNotFoundException;
 import com.payflow.payment.repository.PaymentRepository;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,9 @@ class PaymentServiceTest {
 
     @Mock
     private PaymentRepository paymentRepository;
+
+    @Mock
+    private PaymentProcessor paymentProcessor;
 
     @InjectMocks
     private PaymentServiceImpl paymentService;
@@ -105,5 +111,77 @@ class PaymentServiceTest {
         assertThrows(PaymentNotFoundException.class, () -> {
             paymentService.getPayment(paymentId);
         });
+    }
+
+    @Test
+    void shouldProcessInitiatedPayment() {
+        // Arrange
+        UUID paymentId = UUID.randomUUID();
+        Payment payment = Payment.builder()
+                .id(paymentId)
+                .status(PaymentStatus.INITIATED)
+                .build();
+
+        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(paymentProcessor.process(payment)).thenReturn(true);
+        when(paymentRepository.save(any(Payment.class))).thenReturn(payment);
+
+        // Act
+        ProcessPaymentResponse response = paymentService.processPayment(paymentId);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(paymentId, response.getPaymentId());
+        assertEquals(PaymentStatus.SUCCESS, response.getStatus());
+        assertEquals("Payment processed successfully", response.getMessage());
+
+        verify(paymentProcessor, times(1)).process(payment);
+        verify(paymentRepository, times(1)).save(payment);
+    }
+
+    @Test
+    void shouldMovePaymentToFailed() {
+        // Arrange
+        UUID paymentId = UUID.randomUUID();
+        Payment payment = Payment.builder()
+                .id(paymentId)
+                .status(PaymentStatus.INITIATED)
+                .build();
+
+        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(paymentProcessor.process(payment)).thenReturn(false);
+        when(paymentRepository.save(any(Payment.class))).thenReturn(payment);
+
+        // Act
+        ProcessPaymentResponse response = paymentService.processPayment(paymentId);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(paymentId, response.getPaymentId());
+        assertEquals(PaymentStatus.FAILED, response.getStatus());
+        assertEquals("Payment processing failed", response.getMessage());
+
+        verify(paymentProcessor, times(1)).process(payment);
+        verify(paymentRepository, times(1)).save(payment);
+    }
+
+    @Test
+    void shouldNotProcessSuccessfulPayment() {
+        // Arrange
+        UUID paymentId = UUID.randomUUID();
+        Payment payment = Payment.builder()
+                .id(paymentId)
+                .status(PaymentStatus.SUCCESS)
+                .build();
+
+        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+
+        // Act & Assert
+        assertThrows(InvalidPaymentStateException.class, () -> {
+            paymentService.processPayment(paymentId);
+        });
+
+        verify(paymentProcessor, never()).process(any());
+        verify(paymentRepository, never()).save(any());
     }
 }
