@@ -9,10 +9,16 @@ import com.payflow.payment.exception.InvalidPaymentStateException;
 import com.payflow.payment.exception.PaymentNotFoundException;
 import com.payflow.payment.exception.PaymentProcessingException;
 import com.payflow.payment.repository.PaymentRepository;
+import com.payflow.payment.repository.PaymentSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
 
 import java.util.UUID;
 
@@ -89,6 +95,13 @@ public class PaymentServiceImpl implements PaymentService {
                 .status(payment.getStatus())
                 .message(message)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PaymentResponse> searchPayments(Long customerId, Long merchantId, PaymentStatus status, String currency, LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
+        Specification<Payment> spec = PaymentSpecification.filterBy(customerId, merchantId, status, currency, startDate, endDate);
+        return paymentRepository.findAll(spec, pageable).map(this::mapToResponse);
     }
 
     private PaymentResponse mapToResponse(Payment payment) {
