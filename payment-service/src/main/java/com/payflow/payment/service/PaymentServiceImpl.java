@@ -3,6 +3,7 @@ package com.payflow.payment.service;
 import com.payflow.payment.dto.CreatePaymentRequest;
 import com.payflow.payment.dto.PaymentResponse;
 import com.payflow.payment.dto.ProcessPaymentResponse;
+import com.payflow.payment.dto.PaymentCreatedEvent;
 import com.payflow.payment.entity.Payment;
 import com.payflow.payment.entity.PaymentStatus;
 import com.payflow.payment.exception.InvalidPaymentStateException;
@@ -29,6 +30,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final PaymentProcessor paymentProcessor;
+    private final KafkaProducerService kafkaProducerService;
 
     @Override
     @Transactional
@@ -44,10 +46,21 @@ public class PaymentServiceImpl implements PaymentService {
                 .amount(request.getAmount())
                 .currency(request.getCurrency())
                 .paymentMethod(request.getPaymentMethod())
-                .status(PaymentStatus.INITIATED)
+                .status(PaymentStatus.PROCESSING)
                 .build();
 
         Payment savedPayment = paymentRepository.save(payment);
+        
+        PaymentCreatedEvent event = PaymentCreatedEvent.builder()
+                .eventId(UUID.randomUUID().toString())
+                .paymentId(savedPayment.getId().toString())
+                .amount(savedPayment.getAmount())
+                .currency(savedPayment.getCurrency())
+                .eventType("PAYMENT_CREATED")
+                .build();
+                
+        kafkaProducerService.publishPaymentCreatedEvent(event);
+        
         return mapToResponse(savedPayment);
     }
 

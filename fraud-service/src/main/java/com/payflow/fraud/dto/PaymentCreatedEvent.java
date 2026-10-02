@@ -1,0 +1,20 @@
+package com.payflow.fraud.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class PaymentCreatedEvent {
+    private String eventId;
+    private String paymentId;
+    private BigDecimal amount;
+    private String currency;
+    private String eventType;
+}
