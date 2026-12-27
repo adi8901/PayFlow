@@ -1,5 +1,6 @@
 package com.payflow.payment.service;
 
+import com.payflow.payment.config.RedisCacheConfig;
 import com.payflow.payment.dto.CreatePaymentRequest;
 import com.payflow.payment.dto.PaymentResponse;
 import com.payflow.payment.dto.ProcessPaymentResponse;
@@ -13,6 +14,8 @@ import com.payflow.payment.repository.PaymentRepository;
 import com.payflow.payment.repository.PaymentSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -66,8 +69,9 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(value = RedisCacheConfig.PAYMENTS_CACHE, key = "#paymentId")
     public PaymentResponse getPayment(UUID paymentId) {
-        log.info("Fetching payment with id: {}", paymentId);
+        log.info("Cache miss - fetching payment from database with id: {}", paymentId);
         
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new PaymentNotFoundException("Payment not found with id: " + paymentId));
@@ -77,6 +81,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     @Override
     @Transactional
+    @CacheEvict(value = RedisCacheConfig.PAYMENTS_CACHE, key = "#paymentId")
     public ProcessPaymentResponse processPayment(UUID paymentId) {
         log.info("Processing payment with id: {}", paymentId);
 

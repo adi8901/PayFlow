@@ -32,6 +32,9 @@ class PaymentServiceTest {
     @Mock
     private PaymentProcessor paymentProcessor;
 
+    @Mock
+    private KafkaProducerService kafkaProducerService;
+
     @InjectMocks
     private PaymentServiceImpl paymentService;
 
@@ -72,6 +75,7 @@ class PaymentServiceTest {
         assertEquals(PaymentStatus.INITIATED, response.getStatus());
         
         verify(paymentRepository, times(1)).save(any(Payment.class));
+        verify(kafkaProducerService, times(1)).publishPaymentCreatedEvent(any());
     }
 
     @Test

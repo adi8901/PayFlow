@@ -1,11 +1,14 @@
 package com.payflow.payment.service;
 
+import com.payflow.payment.config.RedisCacheConfig;
 import com.payflow.payment.dto.FraudCheckedEvent;
 import com.payflow.payment.entity.Payment;
 import com.payflow.payment.entity.PaymentStatus;
 import com.payflow.payment.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +23,7 @@ public class FraudEventConsumer {
 
     private final PaymentRepository paymentRepository;
     private final KafkaProducerService kafkaProducerService;
+    private final CacheManager cacheManager;
 
     @KafkaListener(topics = "fraud.checked", groupId = "payment-service-group")
     @Transactional
@@ -39,7 +43,8 @@ public class FraudEventConsumer {
                         payment.setStatus(PaymentStatus.REJECTED);
                     }
                     paymentRepository.save(payment);
-                    log.info("Updated payment {} to status {}", paymentId, payment.getStatus());
+                    evictPaymentCache(paymentId);
+                    log.info("Updated payment {} to status {} and evicted cache", paymentId, payment.getStatus());
                     
                     com.payflow.payment.dto.PaymentCompletedEvent completedEvent = com.payflow.payment.dto.PaymentCompletedEvent.builder()
                             .eventId(UUID.randomUUID().toString())
@@ -56,6 +61,13 @@ public class FraudEventConsumer {
             }
         } catch (IllegalArgumentException e) {
             log.error("Invalid paymentId format: {}", event.getPaymentId());
+        }
+    }
+
+    private void evictPaymentCache(UUID paymentId) {
+        Cache cache = cacheManager.getCache(RedisCacheConfig.PAYMENTS_CACHE);
+        if (cache != null) {
+            cache.evict(paymentId);
         }
     }
 }
