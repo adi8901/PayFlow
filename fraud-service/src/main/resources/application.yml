@@ -2,7 +2,7 @@ spring:
   application:
     name: fraud-service
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
       group-id: fraud-service-group
       auto-offset-reset: earliest
@@ -21,7 +21,14 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [${spring.application.name}] [corr=%X{correlationId:-none}] %logger{36} - %msg%n"
 
 payflow:
   kafka:
