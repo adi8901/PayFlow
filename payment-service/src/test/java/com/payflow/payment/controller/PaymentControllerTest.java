@@ -5,7 +5,9 @@ import com.payflow.payment.dto.PaymentResponse;
 import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.entity.PaymentStatus;
 import com.payflow.payment.exception.GlobalExceptionHandler;
+import com.payflow.payment.exception.IdempotencyConflictException;
 import com.payflow.payment.exception.InvalidPaymentStateException;
+import com.payflow.payment.service.IdempotencyService;
 import com.payflow.payment.service.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -34,6 +37,9 @@ public class PaymentControllerTest {
 
     @Mock
     private PaymentService paymentService;
+
+    @Mock
+    private IdempotencyService idempotencyService;
 
     @InjectMocks
     private PaymentController paymentController;
@@ -114,5 +120,65 @@ public class PaymentControllerTest {
                 .andExpect(jsonPath("$.error").value("INVALID_PAYMENT_STATE"))
                 .andExpect(jsonPath("$.message").value("Payment cannot be processed because it is in SUCCESS state"))
                 .andExpect(jsonPath("$.path").value("/api/v1/payments/" + paymentId + "/process"));
+    }
+
+    @Test
+    void shouldReplayPaymentResponseWhenIdempotencyKeyMatches() throws Exception {
+        UUID paymentId = UUID.randomUUID();
+        PaymentResponse replayedResponse = PaymentResponse.builder()
+                .paymentId(paymentId)
+                .paymentReference("PAY-IDEM-1")
+                .amount(new BigDecimal("5000.00"))
+                .currency("INR")
+                .status(PaymentStatus.PROCESSING)
+                .build();
+
+        when(idempotencyService.executeCreatePayment(eq("idem-123"), any(CreatePaymentRequest.class), any()))
+                .thenReturn(new IdempotencyService.IdempotentResult(replayedResponse, HttpStatus.CREATED, true));
+
+        String requestJson = """
+                {
+                    "customerId": 101,
+                    "merchantId": 5001,
+                    "amount": 5000.00,
+                    "currency": "INR",
+                    "paymentMethod": "CARD"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/payments")
+                        .header("Idempotency-Key", "idem-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Idempotency-Replayed", "true"))
+                .andExpect(jsonPath("$.paymentId").value(paymentId.toString()))
+                .andExpect(jsonPath("$.paymentReference").value("PAY-IDEM-1"));
+    }
+
+    @Test
+    void shouldReturnConflictWhenIdempotencyKeyReusedWithDifferentPayload() throws Exception {
+        when(idempotencyService.executeCreatePayment(eq("idem-123"), any(CreatePaymentRequest.class), any()))
+                .thenThrow(new IdempotencyConflictException(
+                        "IDEMPOTENCY_KEY_REUSE_CONFLICT",
+                        "Idempotency-Key has already been used with a different request payload"));
+
+        String requestJson = """
+                {
+                    "customerId": 101,
+                    "merchantId": 5001,
+                    "amount": 9000.00,
+                    "currency": "INR",
+                    "paymentMethod": "CARD"
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/payments")
+                        .header("Idempotency-Key", "idem-123")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("IDEMPOTENCY_KEY_REUSE_CONFLICT"));
     }
 }

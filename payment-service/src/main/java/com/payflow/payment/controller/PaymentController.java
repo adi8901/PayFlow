@@ -6,6 +6,7 @@ import com.payflow.payment.dto.PaymentResponse;
 import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.dto.RefundResponse;
 import com.payflow.payment.entity.PaymentStatus;
+import com.payflow.payment.service.IdempotencyService;
 import com.payflow.payment.service.PaymentService;
 import com.payflow.payment.service.RefundService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +32,7 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final RefundService refundService;
+    private final IdempotencyService idempotencyService;
 
     @GetMapping
     @Operation(summary = "Search payments", description = "Get paginated payment history with optional filters")
@@ -47,9 +49,28 @@ public class PaymentController {
     }
 
     @PostMapping
-    @Operation(summary = "Create a payment", description = "Initialize a new payment")
-    public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody CreatePaymentRequest request) {
-        return new ResponseEntity<>(paymentService.createPayment(request), HttpStatus.CREATED);
+    @Operation(summary = "Create a payment", description = "Initialize a new payment. Supply Idempotency-Key header to prevent duplicate payments.")
+    public ResponseEntity<PaymentResponse> createPayment(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody CreatePaymentRequest request) {
+        if (idempotencyKey == null) {
+            return new ResponseEntity<>(paymentService.createPayment(request), HttpStatus.CREATED);
+        }
+
+        IdempotencyService.IdempotentResult result = idempotencyService.executeCreatePayment(
+                idempotencyKey,
+                request,
+                () -> paymentService.createPayment(request));
+
+        ResponseEntity.BodyBuilder responseBuilder = ResponseEntity.status(result.status());
+        if (result.replayed()) {
+            responseBuilder.header("X-Idempotency-Replayed", "true");
+        }
+        return responseBuilder.body(result.response());
+    }
+
+    public ResponseEntity<PaymentResponse> createPayment(CreatePaymentRequest request) {
+        return createPayment(null, request);
     }
 
     @GetMapping("/{paymentId}")
