@@ -22,3 +22,11 @@ management:
     web:
       exposure:
         include: health,info
+
+payflow:
+  kafka:
+    retry:
+      initial-interval-ms: 1000
+      multiplier: 2.0
+      max-interval-ms: 10000
+      max-attempts: 3
