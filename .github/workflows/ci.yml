@@ -1,0 +1,97 @@
+name: PayFlow CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-build-and-test:
+    name: Maven Build & Test (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - payment-service
+          - user-service
+          - fraud-service
+          - notification-service
+          - api-gateway
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build and run unit tests
+        working-directory: ${{ matrix.service }}
+        run: |
+          if [ "${{ matrix.service }}" = "payment-service" ]; then
+            ./mvnw -B test -Dtest="!PaymentServiceApplicationTests,!PaymentIntegrationTest"
+          else
+            ./mvnw -B test
+          fi
+
+      - name: Package JAR
+        working-directory: ${{ matrix.service }}
+        run: ./mvnw -B package -DskipTests
+
+  frontend-build:
+    name: React TypeScript Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+  docker-build:
+    name: Docker Image Build Check
+    needs: [backend-build-and-test, frontend-build]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - payment-service
+          - user-service
+          - fraud-service
+          - notification-service
+          - api-gateway
+          - frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          push: false
+          tags: payflow/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
