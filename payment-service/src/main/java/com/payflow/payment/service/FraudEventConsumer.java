@@ -39,7 +39,8 @@ public class FraudEventConsumer {
             
             if (paymentOpt.isPresent()) {
                 Payment payment = paymentOpt.get();
-                if (payment.getStatus() == PaymentStatus.PROCESSING) {
+                if (payment.getStatus() == PaymentStatus.INITIATED
+                        || payment.getStatus() == PaymentStatus.PROCESSING) {
                     PaymentStatus previousStatus = payment.getStatus();
                     if ("APPROVED".equals(event.getDecision())) {
                         payment.setStatus(PaymentStatus.APPROVED);
@@ -65,7 +66,7 @@ public class FraudEventConsumer {
                     kafkaProducerService.publishPaymentCompletedEvent(completedEvent);
                     
                 } else {
-                    log.warn("Payment {} is not in PROCESSING state (current state: {})", paymentId, payment.getStatus());
+                    log.warn("Payment {} is not in INITIATED/PROCESSING state (current state: {})", paymentId, payment.getStatus());
                 }
             } else {
                 log.error("Payment not found for id: {}", paymentId);

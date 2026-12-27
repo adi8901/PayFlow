@@ -50,7 +50,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .amount(request.getAmount())
                 .currency(request.getCurrency())
                 .paymentMethod(request.getPaymentMethod())
-                .status(PaymentStatus.PROCESSING)
+                .status(PaymentStatus.INITIATED)
                 .build();
 
         Payment savedPayment = paymentRepository.save(payment);

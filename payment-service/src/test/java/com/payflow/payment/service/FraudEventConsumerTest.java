@@ -86,4 +86,36 @@ class FraudEventConsumerTest {
         assertThrows(IllegalArgumentException.class, () -> consumer.consumeFraudCheckedEvent(event));
         verifyNoInteractions(paymentRepository, kafkaProducerService, paymentAuditService);
     }
+
+    @Test
+    void shouldAcceptInitiatedPaymentOnFraudDecision() {
+        UUID paymentId = UUID.randomUUID();
+        Payment payment = Payment.builder()
+                .id(paymentId)
+                .status(PaymentStatus.INITIATED)
+                .build();
+
+        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(payment));
+        when(cacheManager.getCache(RedisCacheConfig.PAYMENTS_CACHE)).thenReturn(cache);
+
+        FraudCheckedEvent event = FraudCheckedEvent.builder()
+                .eventId(UUID.randomUUID().toString())
+                .paymentId(paymentId.toString())
+                .decision("REJECTED")
+                .reason("Unusually large payment amount")
+                .build();
+
+        consumer.consumeFraudCheckedEvent(event);
+
+        assertEquals(PaymentStatus.REJECTED, payment.getStatus());
+        verify(paymentRepository).save(payment);
+        verify(cache).evict(paymentId);
+        verify(paymentAuditService).record(
+                eq(paymentId),
+                eq("FRAUD_REJECTED"),
+                eq(PaymentStatus.INITIATED),
+                eq(PaymentStatus.REJECTED),
+                eq("fraud-service"),
+                eq("Unusually large payment amount"));
+    }
 }
