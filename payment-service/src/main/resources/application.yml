@@ -53,3 +53,25 @@ management:
     web:
       exposure:
         include: health,info
+
+payflow:
+  rate-limit:
+    enabled: true
+    fail-open: true
+    write-max-requests: 10
+    read-max-requests: 60
+    window-seconds: 60
+  kafka:
+    retry:
+      initial-interval-ms: 1000
+      multiplier: 2.0
+      max-interval-ms: 10000
+      max-attempts: 3
+  resilience:
+    circuit-breaker:
+      failure-rate-threshold: 50
+      minimum-number-of-calls: 5
+      sliding-window-size: 10
+      wait-duration-open-seconds: 15
+      permitted-calls-half-open: 2
+    timeout-seconds: 3
