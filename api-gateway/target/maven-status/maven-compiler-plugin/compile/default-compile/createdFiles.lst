@@ -1,3 +1,0 @@
-com\payflow\gateway\ApiGatewayApplication.class
-com\payflow\gateway\filter\AuthenticationFilter$Config.class
-com\payflow\gateway\filter\AuthenticationFilter.class
