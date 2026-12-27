@@ -29,6 +29,7 @@ public class RefundServiceImpl implements RefundService {
     private final RefundRepository refundRepository;
     private final PaymentRepository paymentRepository;
     private final RefundProcessor refundProcessor;
+    private final PaymentAuditService paymentAuditService;
 
     @Override
     @Transactional
@@ -81,6 +82,15 @@ public class RefundServiceImpl implements RefundService {
         }
 
         refund = refundRepository.save(refund);
+
+        paymentAuditService.record(
+                paymentId,
+                isSuccess ? "REFUND_SUCCEEDED" : "REFUND_FAILED",
+                payment.getStatus(),
+                payment.getStatus(),
+                "payment-service",
+                "Refund " + refund.getRefundReference() + " for amount " + refund.getAmount()
+                        + " ended with status " + refund.getStatus());
 
         return mapToResponse(refund);
     }

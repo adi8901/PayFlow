@@ -35,6 +35,9 @@ class PaymentServiceTest {
     @Mock
     private KafkaProducerService kafkaProducerService;
 
+    @Mock
+    private PaymentAuditService paymentAuditService;
+
     @InjectMocks
     private PaymentServiceImpl paymentService;
 

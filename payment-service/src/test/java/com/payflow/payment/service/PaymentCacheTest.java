@@ -53,19 +53,26 @@ class PaymentCacheTest {
         }
 
         @Bean
+        PaymentAuditService paymentAuditService() {
+            return mock(PaymentAuditService.class);
+        }
+
+        @Bean
         PaymentService paymentService(
                 PaymentRepository paymentRepository,
                 PaymentProcessor paymentProcessor,
-                KafkaProducerService kafkaProducerService) {
-            return new PaymentServiceImpl(paymentRepository, paymentProcessor, kafkaProducerService);
+                KafkaProducerService kafkaProducerService,
+                PaymentAuditService paymentAuditService) {
+            return new PaymentServiceImpl(paymentRepository, paymentProcessor, kafkaProducerService, paymentAuditService);
         }
 
         @Bean
         FraudEventConsumer fraudEventConsumer(
                 PaymentRepository paymentRepository,
                 KafkaProducerService kafkaProducerService,
-                CacheManager cacheManager) {
-            return new FraudEventConsumer(paymentRepository, kafkaProducerService, cacheManager);
+                CacheManager cacheManager,
+                PaymentAuditService paymentAuditService) {
+            return new FraudEventConsumer(paymentRepository, kafkaProducerService, cacheManager, paymentAuditService);
         }
     }
 

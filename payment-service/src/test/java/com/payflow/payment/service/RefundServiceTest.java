@@ -38,6 +38,9 @@ public class RefundServiceTest {
     @Mock
     private RefundProcessor refundProcessor;
 
+    @Mock
+    private PaymentAuditService paymentAuditService;
+
     @InjectMocks
     private RefundServiceImpl refundService;
 

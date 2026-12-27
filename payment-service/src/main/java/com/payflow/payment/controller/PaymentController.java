@@ -2,11 +2,13 @@ package com.payflow.payment.controller;
 
 import com.payflow.payment.dto.CreatePaymentRequest;
 import com.payflow.payment.dto.CreateRefundRequest;
+import com.payflow.payment.dto.PaymentAuditResponse;
 import com.payflow.payment.dto.PaymentResponse;
 import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.dto.RefundResponse;
 import com.payflow.payment.entity.PaymentStatus;
 import com.payflow.payment.service.IdempotencyService;
+import com.payflow.payment.service.PaymentAuditService;
 import com.payflow.payment.service.PaymentService;
 import com.payflow.payment.service.RefundService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,6 +35,7 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final RefundService refundService;
     private final IdempotencyService idempotencyService;
+    private final PaymentAuditService paymentAuditService;
 
     @GetMapping
     @Operation(summary = "Search payments", description = "Get paginated payment history with optional filters")
@@ -95,5 +98,11 @@ public class PaymentController {
     @Operation(summary = "Get refunds for a payment", description = "Fetch all refunds associated with a payment")
     public ResponseEntity<List<RefundResponse>> getRefunds(@PathVariable UUID paymentId) {
         return ResponseEntity.ok(refundService.getRefundsByPaymentId(paymentId));
+    }
+
+    @GetMapping("/{paymentId}/audit")
+    @Operation(summary = "Get payment audit history", description = "Fetch chronological audit logs for a payment")
+    public ResponseEntity<List<PaymentAuditResponse>> getAuditHistory(@PathVariable UUID paymentId) {
+        return ResponseEntity.ok(paymentAuditService.getAuditHistory(paymentId));
     }
 }

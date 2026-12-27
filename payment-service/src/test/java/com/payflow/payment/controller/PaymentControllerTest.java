@@ -1,13 +1,16 @@
 package com.payflow.payment.controller;
 
 import com.payflow.payment.dto.CreatePaymentRequest;
+import com.payflow.payment.dto.PaymentAuditResponse;
 import com.payflow.payment.dto.PaymentResponse;
 import com.payflow.payment.dto.ProcessPaymentResponse;
 import com.payflow.payment.entity.PaymentStatus;
 import com.payflow.payment.exception.GlobalExceptionHandler;
 import com.payflow.payment.exception.IdempotencyConflictException;
 import com.payflow.payment.exception.InvalidPaymentStateException;
+import com.payflow.payment.exception.ProcessorUnavailableException;
 import com.payflow.payment.service.IdempotencyService;
+import com.payflow.payment.service.PaymentAuditService;
 import com.payflow.payment.service.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,15 +20,18 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,6 +46,9 @@ public class PaymentControllerTest {
 
     @Mock
     private IdempotencyService idempotencyService;
+
+    @Mock
+    private PaymentAuditService paymentAuditService;
 
     @InjectMocks
     private PaymentController paymentController;
@@ -180,5 +189,50 @@ public class PaymentControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.error").value("IDEMPOTENCY_KEY_REUSE_CONFLICT"));
+    }
+
+    @Test
+    void shouldReturn503WhenPaymentGatewayCircuitIsOpen() throws Exception {
+        UUID paymentId = UUID.randomUUID();
+        when(paymentService.processPayment(eq(paymentId)))
+                .thenThrow(new ProcessorUnavailableException("Payment gateway is temporarily unavailable (circuit open)."));
+
+        mockMvc.perform(post("/api/v1/payments/{paymentId}/process", paymentId))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.error").value("PAYMENT_GATEWAY_UNAVAILABLE"));
+    }
+
+    @Test
+    void shouldReturn409OnOptimisticLockConflict() throws Exception {
+        UUID paymentId = UUID.randomUUID();
+        when(paymentService.processPayment(eq(paymentId)))
+                .thenThrow(new ObjectOptimisticLockingFailureException("Payment", paymentId));
+
+        mockMvc.perform(post("/api/v1/payments/{paymentId}/process", paymentId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("CONCURRENT_MODIFICATION"));
+    }
+
+    @Test
+    void shouldReturnPaymentAuditHistory() throws Exception {
+        UUID paymentId = UUID.randomUUID();
+        PaymentAuditResponse entry = PaymentAuditResponse.builder()
+                .id(UUID.randomUUID())
+                .paymentId(paymentId)
+                .eventType("PAYMENT_CREATED")
+                .newStatus(PaymentStatus.PROCESSING)
+                .actor("payment-service")
+                .details("Created payment")
+                .build();
+
+        when(paymentAuditService.getAuditHistory(eq(paymentId))).thenReturn(List.of(entry));
+
+        mockMvc.perform(get("/api/v1/payments/{paymentId}/audit", paymentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].eventType").value("PAYMENT_CREATED"))
+                .andExpect(jsonPath("$[0].newStatus").value("PROCESSING"))
+                .andExpect(jsonPath("$[0].actor").value("payment-service"));
     }
 }

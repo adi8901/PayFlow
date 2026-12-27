@@ -34,6 +34,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentProcessor paymentProcessor;
     private final KafkaProducerService kafkaProducerService;
+    private final PaymentAuditService paymentAuditService;
 
     @Override
     @Transactional
@@ -53,6 +54,15 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
 
         Payment savedPayment = paymentRepository.save(payment);
+
+        paymentAuditService.record(
+                savedPayment.getId(),
+                "PAYMENT_CREATED",
+                null,
+                savedPayment.getStatus(),
+                "payment-service",
+                "Payment created with reference " + savedPayment.getPaymentReference()
+                        + " for amount " + savedPayment.getAmount() + " " + savedPayment.getCurrency());
         
         PaymentCreatedEvent event = PaymentCreatedEvent.builder()
                 .eventId(UUID.randomUUID().toString())
@@ -95,6 +105,7 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
+        PaymentStatus previousStatus = payment.getStatus();
         payment.setStatus(PaymentStatus.PROCESSING);
         
         boolean isSuccess = paymentProcessor.process(payment);
@@ -106,6 +117,14 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         paymentRepository.save(payment);
+
+        paymentAuditService.record(
+                payment.getId(),
+                isSuccess ? "PAYMENT_PROCESSED_SUCCESS" : "PAYMENT_PROCESSED_FAILED",
+                previousStatus,
+                payment.getStatus(),
+                "payment-service",
+                isSuccess ? "Payment processed successfully" : "Payment processing failed");
 
         String message = isSuccess ? "Payment processed successfully" : "Payment processing failed";
         return ProcessPaymentResponse.builder()
